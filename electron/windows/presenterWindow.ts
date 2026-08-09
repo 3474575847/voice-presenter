@@ -7,6 +7,10 @@ interface WindowOptions {
   preloadPath: string;
 }
 
+function getProductionUrl(route: "presenter" | "audience"): string {
+  return `file://${path.join(__dirname, "../../out/${route}/index.html")}`;
+}
+
 export function createPresenterWindow(options: WindowOptions): BrowserWindow {
   const win = new BrowserWindow({
     width: 400,
@@ -38,7 +42,7 @@ export function createPresenterWindow(options: WindowOptions): BrowserWindow {
 
   const url = options.isDev
     ? `${options.devUrl}/presenter`
-    : `file://${path.join(__dirname, "../out/presenter/index.html")}`;
+    : getProductionUrl("presenter");
 
   void win.loadURL(url);
 
@@ -46,7 +50,7 @@ export function createPresenterWindow(options: WindowOptions): BrowserWindow {
     win.show();
   });
 
-  if (options.isDev) {
+  if (options.isDev && process.env.ELECTRON_OPEN_DEVTOOLS === "true") {
     win.webContents.openDevTools({ mode: "detach" });
   }
 

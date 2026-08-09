@@ -14,8 +14,9 @@
     "test:watch": "vitest",
     "electron:compile": "tsc -p electron/tsconfig.json",
     "electron:dev": "npm run electron:compile && concurrently -k \"npm run dev\" \"wait-on http://localhost:3000 && cross-env NODE_ENV=development electron .\"",
-    "electron:build": "npm run build && npm run electron:compile",
-    "electron:start": "cross-env NODE_ENV=production electron ."
+    "electron:build": "cross-env ELECTRON_BUILD=true npm run build && npm run electron:compile",
+    "electron:start": "cross-env NODE_ENV=production electron .",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "framer-motion": "^11.15.0",

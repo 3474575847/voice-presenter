@@ -7,6 +7,10 @@ interface WindowOptions {
   preloadPath: string;
 }
 
+function getProductionUrl(route: "presenter" | "audience"): string {
+  return `file://${path.join(__dirname, "../../out/${route}/index.html")}`;
+}
+
 export function createAudienceWindow(options: WindowOptions): BrowserWindow {
   const display = screen.getPrimaryDisplay();
   const { width, height } = display.workAreaSize;
@@ -27,7 +31,7 @@ export function createAudienceWindow(options: WindowOptions): BrowserWindow {
 
   const url = options.isDev
     ? `${options.devUrl}/audience`
-    : `file://${path.join(__dirname, "../out/audience/index.html")}`;
+    : getProductionUrl("audience");
 
   void win.loadURL(url);
 

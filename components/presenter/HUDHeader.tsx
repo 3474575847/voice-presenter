@@ -1,10 +1,8 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { Mic, MicOff, Minimize2, Radio, X } from "lucide-react";
 import { statusLabel } from "@/lib/matching/stateMachine";
 import { RecognitionStatus } from "@/lib/presentation/presentationTypes";
-import { formatPercent } from "@/lib/utils/text";
 
 interface HUDHeaderProps {
   isListening: boolean;
@@ -20,7 +18,7 @@ export function HUDHeader({
   contentProtection,
 }: HUDHeaderProps) {
   return (
-    <div className="flex items-center justify-between border-b border-hud-border px-3 py-2">
+    <div className="flex items-center justify-between border-b border-hud-border px-3 py-2 hud-drag-handle">
       <div className="flex items-center gap-2">
         <Radio className="h-4 w-4 text-hud-accent" aria-hidden />
         <span className="text-sm font-medium text-white">Voice Presenter</span>
@@ -35,7 +33,10 @@ export function HUDHeader({
           <span>{statusLabel(status)}</span>
         </div>
         {contentProtection !== null && contentProtection !== undefined && (
-          <span className="text-[10px] text-white/40" title="OS capture protection requested">
+          <span
+            className="text-[10px] text-white/40"
+            title="OS capture protection requested where supported"
+          >
             {contentProtection ? "Capture protected" : "Capture protection unavailable"}
           </span>
         )}
@@ -56,49 +57,6 @@ export function HUDHeader({
           <X className="h-4 w-4" />
         </button>
       </div>
-    </div>
-  );
-}
-
-interface ConfidenceIndicatorProps {
-  confidence: number;
-  status: RecognitionStatus;
-}
-
-export function ConfidenceIndicator({
-  confidence,
-  status,
-}: ConfidenceIndicatorProps) {
-  const level =
-    confidence >= 0.85 ? "high" : confidence >= 0.65 ? "medium" : "low";
-
-  const colorClass =
-    level === "high"
-      ? "text-hud-success"
-      : level === "medium"
-        ? "text-hud-warning"
-        : "text-white/50";
-
-  return (
-    <div className="flex items-center gap-2 text-sm">
-      <motion.span
-        animate={{ scale: status === "listening" ? [1, 1.15, 1] : 1 }}
-        transition={{ repeat: status === "listening" ? Infinity : 0, duration: 1.2 }}
-        className={`inline-block h-2 w-2 rounded-full ${
-          status === "off-script"
-            ? "bg-hud-danger"
-            : status === "error"
-              ? "bg-hud-danger"
-              : level === "high"
-                ? "bg-hud-success"
-                : level === "medium"
-                  ? "bg-hud-warning"
-                  : "bg-white/40"
-        }`}
-        aria-hidden
-      />
-      <span className="text-white/70">{statusLabel(status)}</span>
-      <span className={`font-mono ${colorClass}`}>{formatPercent(confidence)}</span>
     </div>
   );
 }

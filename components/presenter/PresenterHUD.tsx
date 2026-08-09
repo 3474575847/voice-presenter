@@ -4,10 +4,10 @@ import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { PresentationController } from "@/hooks/usePresentationController";
 import { HUDHeader } from "./HUDHeader";
+import { NextSlidePreview } from "./NextSlidePreview";
 import { PresenterControls } from "./PresenterControls";
 import {
   DebugPanel,
-  NextSlidePreview,
   OffScriptBanner,
   SlideStatus,
 } from "./SlideStatus";
@@ -16,6 +16,11 @@ import { TranscriptPanel } from "./TranscriptPanel";
 interface PresenterHUDProps {
   controller: PresentationController;
 }
+
+const MIN_WIDTH = 300;
+const MAX_WIDTH = 520;
+const MIN_HEIGHT = 280;
+const MAX_HEIGHT = 860;
 
 export function PresenterHUD({ controller }: PresenterHUDProps) {
   const {
@@ -38,14 +43,24 @@ export function PresenterHUD({ controller }: PresenterHUDProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
+  const [size, setSize] = useState({ width: 360, height: 640 });
+  const [resizing, setResizing] = useState(false);
   const [contentProtection, setContentProtection] = useState<boolean | null>(
     null
   );
 
   useEffect(() => {
-    if (window.electronAPI) {
+    async function loadElectronInfo() {
+      if (!window.electronAPI) return;
       setContentProtection(window.electronAPI.contentProtectionEnabled ?? null);
+      try {
+        const info = await window.electronAPI.getInfo();
+        setContentProtection(info.contentProtectionSupported);
+      } catch {
+        setContentProtection(window.electronAPI.contentProtectionEnabled ?? null);
+      }
     }
+    void loadElectronInfo();
   }, []);
 
   useEffect(() => {
@@ -95,37 +110,53 @@ export function PresenterHUD({ controller }: PresenterHUDProps) {
   }, [goNext, goPrevious, restartRecognition, setCompactMode, togglePause]);
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if ((event.target as HTMLElement).closest("button")) return;
+    if (!(event.target as HTMLElement).closest(".hud-drag-handle")) return;
     setDragging(true);
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture(event.pointerId);
   };
 
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragging) return;
-    setDragOffset((prev) => ({
-      x: prev.x + event.movementX,
-      y: prev.y + event.movementY,
-    }));
+    if (dragging) {
+      setDragOffset((prev) => ({
+        x: prev.x + event.movementX,
+        y: prev.y + event.movementY,
+      }));
+      return;
+    }
+
+    if (resizing) {
+      setSize((prev) => ({
+        width: Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, prev.width + event.movementX)),
+        height: Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, prev.height + event.movementY)),
+      }));
+    }
   };
 
-  const onPointerUp = () => setDragging(false);
+  const onPointerUp = () => {
+    setDragging(false);
+    setResizing(false);
+  };
 
   const matcher = state.lastMatcherResult;
 
   return (
     <motion.div
-      className="fixed left-4 top-4 z-[9999] w-[360px] select-none"
-      style={{ transform: `translate(${dragOffset.x}px, ${dragOffset.y}px)` }}
+      className="fixed left-4 top-4 z-[9999] select-none"
+      style={{
+        transform: `translate(${dragOffset.x}px, ${dragOffset.y}px)`,
+        width: size.width,
+      }}
       initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
     >
       <div
-        className={`overflow-hidden rounded-2xl border border-hud-border bg-hud-bg shadow-2xl backdrop-blur-hud ${
+        className={`relative overflow-hidden rounded-2xl border border-hud-border bg-hud-bg shadow-2xl backdrop-blur-hud ${
           compactMode ? "max-h-[220px]" : ""
         }`}
+        style={{ minHeight: compactMode ? undefined : size.height }}
         onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
       >
         <HUDHeader
           isListening={state.isListening}
@@ -135,7 +166,7 @@ export function PresenterHUD({ controller }: PresenterHUDProps) {
         />
 
         {!collapsed ? (
-          <div className="space-y-3 p-3">
+          <div className="space-y-3 overflow-y-auto p-3" style={{ maxHeight: size.height - 48 }}>
             {!speech.isSupported ? (
               <p className="text-sm text-hud-warning">
                 Live speech recognition is not supported in this environment.
@@ -224,6 +255,17 @@ export function PresenterHUD({ controller }: PresenterHUDProps) {
             />
           </div>
         ) : null}
+
+        <div
+          className="absolute bottom-0 right-0 h-4 w-4 cursor-se-resize"
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            setResizing(true);
+            (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+          }}
+          aria-label="Resize HUD"
+          role="separator"
+        />
       </div>
     </motion.div>
   );

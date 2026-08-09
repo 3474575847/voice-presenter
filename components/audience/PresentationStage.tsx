@@ -3,7 +3,8 @@
 import { AnimatePresence } from "framer-motion";
 import { useEffect } from "react";
 import { PresentationController } from "@/hooks/usePresentationController";
-import { SlideRenderer, SlideTransition } from "./SlideRenderer";
+import { SlideRenderer } from "./SlideRenderer";
+import { SlideTransition } from "./SlideTransition";
 
 interface PresentationStageProps {
   controller: PresentationController;
@@ -30,6 +31,10 @@ export function PresentationStage({ controller }: PresentationStageProps) {
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
         goPrevious();
+      } else if (event.key === "Escape") {
+        if (document.fullscreenElement) {
+          void document.exitFullscreen();
+        }
       }
     };
 

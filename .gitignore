@@ -8,3 +8,4 @@ dist-electron
 coverage
 playwright-report
 test-results
+tsconfig.tsbuildinfo
