@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+dist-electron
+*.log
+.DS_Store
+.env*.local
+coverage
+playwright-report
+test-results
