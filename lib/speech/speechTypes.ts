@@ -10,6 +10,7 @@ export interface SpeechRecognitionHookState {
   isListening: boolean;
   isSupported: boolean;
   error: SpeechRecognitionError | null;
+  isModelLoading?: boolean;
 }
 
 export interface SpeechRecognitionHookActions {

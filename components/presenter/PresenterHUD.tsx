@@ -142,6 +142,13 @@ export function PresenterHUD({ controller }: PresenterHUDProps) {
               </p>
             ) : null}
 
+            {speech.isModelLoading ? (
+              <div className="rounded-lg border border-hud-accent/30 bg-hud-accent/10 p-3 text-sm flex items-center gap-2 text-white/90">
+                <div className="h-3 w-3 animate-spin rounded-full border border-hud-accent border-t-transparent" />
+                <p>Loading offline speech model...</p>
+              </div>
+            ) : null}
+
             {speech.error ? (
               <div className="rounded-lg border border-hud-danger/40 bg-hud-danger/10 p-3 text-sm">
                 <p className="text-hud-danger">{speech.error.message}</p>
