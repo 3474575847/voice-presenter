@@ -15,7 +15,10 @@
     "electron:compile": "tsc -p electron/tsconfig.json",
     "electron:dev": "npm run electron:compile && concurrently -k \"npm run dev\" \"wait-on http://localhost:3000 && cross-env NODE_ENV=development electron .\"",
     "electron:build": "npm run build && npm run electron:compile",
-    "electron:start": "cross-env NODE_ENV=production electron ."
+    "electron:start": "cross-env NODE_ENV=production electron .",
+    "package:mac": "npm run electron:build && electron-builder --mac",
+    "package:win": "npm run electron:build && electron-builder --win",
+    "package:all": "npm run electron:build && electron-builder --mac --win"
   },
   "dependencies": {
     "framer-motion": "^11.15.0",
@@ -37,6 +40,7 @@
     "concurrently": "^9.1.0",
     "cross-env": "^7.0.3",
     "electron": "^33.2.1",
+    "electron-builder": "^26.15.3",
     "eslint": "^8.57.1",
     "eslint-config-next": "^14.2.21",
     "jsdom": "^29.1.1",
@@ -45,5 +49,33 @@
     "typescript": "^5.7.2",
     "vitest": "^2.1.8",
     "wait-on": "^8.0.1"
+  },
+  "build": {
+    "appId": "com.voice-presenter.app",
+    "productName": "Voice Presenter",
+    "directories": {
+      "output": "dist-packaged"
+    },
+    "files": [
+      "dist-electron/**/*",
+      "out/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.productivity",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "This application requires microphone access for real-time speech matching and automatic slide transitions."
+      }
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   }
 }

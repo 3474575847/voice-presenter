@@ -1,5 +1,4 @@
 import { BrowserWindow, screen } from "electron";
-import path from "path";
 
 interface WindowOptions {
   isDev: boolean;
@@ -27,7 +26,7 @@ export function createAudienceWindow(options: WindowOptions): BrowserWindow {
 
   const url = options.isDev
     ? `${options.devUrl}/audience`
-    : `file://${path.join(__dirname, "../out/audience/index.html")}`;
+    : `app://local/audience/index.html`;
 
   void win.loadURL(url);
 

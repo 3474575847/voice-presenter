@@ -174,8 +174,8 @@ export function useSpeechRecognition(): UseSpeechRecognitionReturn {
         setIsModelLoading(true);
         try {
           const { createModel } = await import("vosk-browser");
-          // Fast and official ccoreilly cdn small english model file
-          const modelUrl = "https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-en-us-0.15.tar.gz";
+          // Load fully offline, packaged model from the public directory
+          const modelUrl = "/vosk-model-small-en-us-0.15.tar.gz";
           voskModelRef.current = await createModel(modelUrl);
         } catch (err) {
           setIsModelLoading(false);

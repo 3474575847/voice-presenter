@@ -38,7 +38,7 @@ export function createPresenterWindow(options: WindowOptions): BrowserWindow {
 
   const url = options.isDev
     ? `${options.devUrl}/presenter`
-    : `file://${path.join(__dirname, "../out/presenter/index.html")}`;
+    : `app://local/presenter/index.html`;
 
   void win.loadURL(url);
 

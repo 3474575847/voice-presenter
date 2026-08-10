@@ -1,7 +1,21 @@
-import { app, BrowserWindow, ipcMain, shell } from "electron";
+import { app, BrowserWindow, ipcMain, shell, protocol, net } from "electron";
 import path from "path";
 import { createAudienceWindow } from "./windows/audienceWindow";
 import { createPresenterWindow } from "./windows/presenterWindow";
+
+// Register 'app' protocol scheme as secure and supporting fetch before app is ready
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "app",
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      bypassCSP: true,
+      corsEnabled: true,
+    },
+  },
+]);
 
 const isDev = process.env.NODE_ENV === "development";
 const DEV_URL = process.env.ELECTRON_DEV_URL ?? "http://localhost:3000";
@@ -28,6 +42,17 @@ function createWindows(): void {
 }
 
 app.whenReady().then(() => {
+  // Set up custom secure 'app://' protocol to load production assets securely
+  protocol.handle("app", (request) => {
+    const url = request.url;
+    let urlPath = decodeURIComponent(new URL(url).pathname);
+    if (urlPath === "/" || urlPath === "") {
+      urlPath = "/index.html";
+    }
+    const filePath = path.join(__dirname, "../out", urlPath);
+    return net.fetch(`file://${filePath}`);
+  });
+
   createWindows();
 
   app.on("activate", () => {
