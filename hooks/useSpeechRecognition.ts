@@ -56,19 +56,38 @@ function getRecognitionCtor():
   return window.webkitSpeechRecognition ?? window.SpeechRecognition;
 }
 
+function checkIsElectron(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.electronAPI !== undefined;
+}
+
 export function useSpeechRecognition(): UseSpeechRecognitionReturn {
   const [transcript, setTranscript] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
   const [finalTranscript, setFinalTranscript] = useState("");
   const [isListening, setIsListening] = useState(false);
   const [error, setError] = useState<SpeechRecognitionError | null>(null);
+  const [isModelLoading, setIsModelLoading] = useState(false);
 
-  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const [engine, setEngine] = useState<"web-speech" | "vosk">(() => {
+    return checkIsElectron() ? "vosk" : "web-speech";
+  });
+
   const shouldListenRef = useRef(false);
   const restartAttemptsRef = useRef(0);
   const finalPartsRef = useRef<string[]>([]);
 
-  const isSupported = typeof window !== "undefined" && !!getRecognitionCtor();
+  // Web Speech API Ref
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+
+  // Vosk Engine Refs
+  const voskModelRef = useRef<any>(null);
+  const voskRecognizerRef = useRef<any>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const processorNodeRef = useRef<ScriptProcessorNode | null>(null);
+
+  const isSupported = typeof window !== "undefined";
 
   const resetTranscripts = useCallback(() => {
     finalPartsRef.current = [];
@@ -77,20 +96,167 @@ export function useSpeechRecognition(): UseSpeechRecognitionReturn {
     setFinalTranscript("");
   }, []);
 
-  const stop = useCallback(() => {
-    shouldListenRef.current = false;
-    restartAttemptsRef.current = 0;
-    recognitionRef.current?.stop();
+  const stopVosk = useCallback(() => {
+    if (processorNodeRef.current) {
+      try {
+        processorNodeRef.current.disconnect();
+      } catch (e) {}
+      processorNodeRef.current = null;
+    }
+    if (audioContextRef.current) {
+      try {
+        void audioContextRef.current.close();
+      } catch (e) {}
+      audioContextRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      try {
+        mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      } catch (e) {}
+      mediaStreamRef.current = null;
+    }
+    if (voskRecognizerRef.current) {
+      try {
+        voskRecognizerRef.current.remove();
+      } catch (e) {}
+      voskRecognizerRef.current = null;
+    }
     setIsListening(false);
   }, []);
 
-  const start = useCallback(() => {
+  const stop = useCallback(() => {
+    shouldListenRef.current = false;
+    restartAttemptsRef.current = 0;
+
+    if (engine === "web-speech") {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+    } else {
+      stopVosk();
+    }
+  }, [engine, stopVosk]);
+
+  const startVosk = useCallback(async () => {
+    shouldListenRef.current = true;
+    setError(null);
+    setIsListening(false);
+
+    try {
+      // 1. Request microphone permission and setup stream
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: false,
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            channelCount: 1,
+            sampleRate: 16000,
+          },
+        });
+        mediaStreamRef.current = stream;
+      } catch (err) {
+        shouldListenRef.current = false;
+        setError({
+          code: "not-allowed",
+          message: "Microphone access required.",
+        });
+        return;
+      }
+
+      if (!shouldListenRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      // 2. Load model if not already loaded
+      if (!voskModelRef.current) {
+        setIsModelLoading(true);
+        try {
+          const { createModel } = await import("vosk-browser");
+          // Fast and official ccoreilly cdn small english model file
+          const modelUrl = "https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-en-us-0.15.tar.gz";
+          voskModelRef.current = await createModel(modelUrl);
+        } catch (err) {
+          setIsModelLoading(false);
+          shouldListenRef.current = false;
+          stream.getTracks().forEach((t) => t.stop());
+          setError({
+            code: "model-failed",
+            message: "Failed to download or load the offline speech model.",
+          });
+          return;
+        }
+        setIsModelLoading(false);
+      }
+
+      if (!shouldListenRef.current) {
+        return;
+      }
+
+      // 3. Create audio context and recognizer
+      const AudioCtxCtor = window.AudioContext || (window as any).webkitAudioContext;
+      const audioContext = new AudioCtxCtor();
+      audioContextRef.current = audioContext;
+
+      const recognizer = new voskModelRef.current.KaldiRecognizer(audioContext.sampleRate);
+      voskRecognizerRef.current = recognizer;
+
+      recognizer.on("result", (message: any) => {
+        const text = message.result?.text ? message.result.text.trim() : "";
+        if (text) {
+          finalPartsRef.current.push(text);
+          const finals = finalPartsRef.current.join(" ").trim();
+          setFinalTranscript(finals);
+          setInterimTranscript("");
+          setTranscript(finals);
+        }
+      });
+
+      recognizer.on("partialresult", (message: any) => {
+        const interim = message.result?.partial ? message.result.partial.trim() : "";
+        setInterimTranscript(interim);
+        const finals = finalPartsRef.current.join(" ").trim();
+        setTranscript([finals, interim].filter(Boolean).join(" ").trim());
+      });
+
+      recognizer.on("error", (message: any) => {
+        setError({
+          code: "recognition-error",
+          message: message.error || "Speech recognition error.",
+        });
+      });
+
+      // 4. Connect audio graph
+      const source = audioContext.createMediaStreamSource(stream);
+      const processor = audioContext.createScriptProcessor(4096, 1, 1);
+      processorNodeRef.current = processor;
+
+      processor.onaudioprocess = (event) => {
+        if (voskRecognizerRef.current) {
+          voskRecognizerRef.current.acceptWaveform(event.inputBuffer);
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(audioContext.destination);
+
+      setIsListening(true);
+    } catch (err) {
+      shouldListenRef.current = false;
+      setError({
+        code: "start-failed",
+        message: err instanceof Error ? err.message : "Failed to start recognition.",
+      });
+      stopVosk();
+    }
+  }, [stopVosk]);
+
+  const startWebSpeech = useCallback(() => {
     const Ctor = getRecognitionCtor();
     if (!Ctor) {
-      setError({
-        code: "unsupported",
-        message: "Live speech recognition is not supported in this environment.",
-      });
+      // Fallback to Vosk if Web Speech is unsupported
+      setEngine("vosk");
       return;
     }
 
@@ -134,13 +300,20 @@ export function useSpeechRecognition(): UseSpeechRecognitionReturn {
           code,
           message: "Microphone access required.",
         });
+        setIsListening(false);
+      } else if (code === "network") {
+        console.warn("Web Speech API network error (expected in Electron). Switching to local offline Vosk engine...");
+        recognition.onend = null; // Prevent Web Speech from auto-restarting on end
+        setEngine("vosk");
+        recognition.stop();
+        setIsListening(false);
       } else if (code !== "aborted" && code !== "no-speech") {
         setError({
           code,
           message: `Speech recognition error: ${code}`,
         });
+        setIsListening(false);
       }
-      setIsListening(false);
     };
 
     recognition.onend = () => {
@@ -179,6 +352,24 @@ export function useSpeechRecognition(): UseSpeechRecognitionReturn {
     }
   }, []);
 
+  const start = useCallback(() => {
+    if (engine === "web-speech") {
+      startWebSpeech();
+    } else {
+      void startVosk();
+    }
+  }, [engine, startVosk, startWebSpeech]);
+
+  // If the engine mode changes (e.g. from network error fallback), restart under the new engine
+  useEffect(() => {
+    if (shouldListenRef.current) {
+      stop();
+      window.setTimeout(() => {
+        start();
+      }, 100);
+    }
+  }, [engine, start, stop]);
+
   const restart = useCallback(() => {
     stop();
     resetTranscripts();
@@ -188,9 +379,12 @@ export function useSpeechRecognition(): UseSpeechRecognitionReturn {
   useEffect(() => {
     return () => {
       shouldListenRef.current = false;
-      recognitionRef.current?.abort();
+      if (recognitionRef.current) {
+        recognitionRef.current.abort();
+      }
+      stopVosk();
     };
-  }, []);
+  }, [stopVosk]);
 
   return {
     transcript,
@@ -199,6 +393,7 @@ export function useSpeechRecognition(): UseSpeechRecognitionReturn {
     isListening,
     isSupported,
     error,
+    isModelLoading,
     start,
     stop,
     restart,
