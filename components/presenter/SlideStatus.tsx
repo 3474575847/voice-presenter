@@ -1,8 +1,9 @@
 "use client";
 
 import { PresentationSlide } from "@/lib/presentation/presentationTypes";
+import { normalizeTranscript } from "@/lib/speech/normalizeTranscript";
 import { formatPercent } from "@/lib/utils/text";
-import { ConfidenceIndicator } from "./HUDHeader";
+import { ConfidenceIndicator } from "./ConfidenceIndicator";
 
 interface SlideStatusProps {
   label: string;
@@ -36,17 +37,6 @@ export function SlideStatus({
         <p className="text-sm text-white/40">End of presentation</p>
       )}
     </div>
-  );
-}
-
-interface NextSlidePreviewProps {
-  slide: PresentationSlide | null;
-}
-
-export function NextSlidePreview({ slide }: NextSlidePreviewProps) {
-  if (!slide) return null;
-  return (
-    <p className="mt-1 line-clamp-2 text-xs text-white/50">{slide.script}</p>
   );
 }
 
@@ -88,9 +78,12 @@ interface DebugPanelProps {
 export function DebugPanel({ open, data }: DebugPanelProps) {
   if (!open) return null;
 
+  const normalized = normalizeTranscript(data.transcript);
+
   return (
     <div className="rounded-lg border border-indigo-500/30 bg-indigo-950/40 p-2 font-mono text-[10px] text-white/70">
       <p>raw: {data.transcript}</p>
+      <p>normalized: {normalized}</p>
       <p>interim: {data.interimTranscript}</p>
       <p>candidate: {data.candidateSlide ?? "none"}</p>
       <p>

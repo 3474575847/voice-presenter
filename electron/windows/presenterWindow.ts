@@ -1,5 +1,4 @@
 import { BrowserWindow } from "electron";
-import path from "path";
 
 interface WindowOptions {
   isDev: boolean;
@@ -46,7 +45,7 @@ export function createPresenterWindow(options: WindowOptions): BrowserWindow {
     win.show();
   });
 
-  if (options.isDev) {
+  if (options.isDev && process.env.ELECTRON_OPEN_DEVTOOLS === "true") {
     win.webContents.openDevTools({ mode: "detach" });
   }
 
